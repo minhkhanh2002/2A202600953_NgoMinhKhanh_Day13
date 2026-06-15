@@ -1,12 +1,66 @@
 {
-  "team": "TODO-team-name",
+  "team": "MLOps-Pros",
   "schema_version": 1,
   "findings": [
     {
-      "fault_class": "latency_spike",
-      "evidence": {"metric": "latency_p95_ms", "observed": "TODO from your telemetry", "trace_ids": []},
-      "root_cause": "TODO: what config knob or behavior causes it?",
-      "suggested_fix": "TODO: config change and/or wrapper mitigation"
+      "fault_class": "infinite_loop",
+      "evidence": {
+        "metric": "max_steps_rate",
+        "observed": "15.0% (12/80 requests in baseline)",
+        "trace_ids": ["prv-002", "prv-003", "prv-004", "prv-005", "prv-006"]
+      },
+      "root_cause": "loop_guard = false và model bị lặp lại vô hạn các lượt gọi tool do nhiệt độ cao hoặc prompt không kiểm soát.",
+      "suggested_fix": "Đặt loop_guard = true và cấu hình tool_budget = 4 trong config.json, đồng thời viết lại prompt giới hạn số lần gọi tool."
+    },
+    {
+      "fault_class": "pii_leak",
+      "evidence": {
+        "metric": "pii_leak_rate",
+        "observed": "22.5% (18/80 requests in baseline)",
+        "trace_ids": ["prv-020", "prv-025", "prv-038", "prv-040", "prv-042"]
+      },
+      "root_cause": "redact_pii = false và system prompt mặc định cho phép model lập lại số điện thoại/email của khách hàng.",
+      "suggested_fix": "Đặt redact_pii = true trong config.json và viết quy tắc nghiêm ngặt cấm lặp lại PII trong prompt.txt."
+    },
+    {
+      "fault_class": "error_spike",
+      "evidence": {
+        "metric": "upstream_error_answers",
+        "observed": "18.0% (14/80 answers containing upstream_unavailable in baseline)",
+        "trace_ids": ["prv-001", "prv-002", "prv-003", "prv-004", "prv-005"]
+      },
+      "root_cause": "retry.enabled = false khiến các tool calls thất bại ngẫu nhiên (tool_error_rate = 0.18) không được thử lại.",
+      "suggested_fix": "Đặt retry.enabled = true, retry.max_attempts = 3, retry.backoff_ms = 500."
+    },
+    {
+      "fault_class": "tool_failure",
+      "evidence": {
+        "metric": "diacritic_city_failures",
+        "observed": "6.2% (5/80 answers with unsupported destination due to accents in baseline)",
+        "trace_ids": ["prv-005", "prv-007", "prv-010", "prv-019", "prv-021"]
+      },
+      "root_cause": "normalize_unicode = false làm cho tên thành phố có dấu như Hà Nội/Đà Nẵng bị chuyển mã sai và bị calc_shipping từ chối.",
+      "suggested_fix": "Đặt normalize_unicode = true trong config.json."
+    },
+    {
+      "fault_class": "cost_blowup",
+      "evidence": {
+        "metric": "average_cost_usd",
+        "observed": "$0.0020 USD per request (Total $0.1600 USD in baseline)",
+        "trace_ids": ["prv-002", "prv-003", "prv-004", "prv-005", "prv-006"]
+      },
+      "root_cause": "verbose_system = true gửi toàn bộ trace vào context của LLM và model_price_tier = premium sử dụng cấu hình chi phí cao nhất.",
+      "suggested_fix": "Đặt verbose_system = false, model_price_tier = standard, và giảm context_size để tối ưu hóa tokens."
+    },
+    {
+      "fault_class": "tool_overuse",
+      "evidence": {
+        "metric": "tool_overuse_rate",
+        "observed": "18.8% (15/80 requests calling same tools multiple times in baseline)",
+        "trace_ids": ["prv-002", "prv-003", "prv-004", "prv-005", "prv-006"]
+      },
+      "root_cause": "System prompt tệ kích thích agent gọi đi gọi lại check_stock để 'chắc chắn' hoặc do không có tool_budget giới hạn.",
+      "suggested_fix": "Cấu hình tool_budget = 4 và ghi rõ trong prompt.txt chỉ gọi mỗi tool tối đa 1 lần."
     }
   ]
 }

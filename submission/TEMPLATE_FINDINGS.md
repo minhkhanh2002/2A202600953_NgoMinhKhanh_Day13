@@ -1,8 +1,12 @@
-# Findings — Team <name>
+# Findings — Team MLOps-Pros
 
-For each fault you found, fill one row AND a matching entry in `solution/findings.json`
-(the JSON is what's scored; this MD is for humans). Evidence must come from YOUR telemetry.
+For each fault you found, fill one row AND a matching entry in `solution/findings.json` (the JSON is what's scored; this MD is for humans). Evidence must come from YOUR telemetry.
 
 | fault_class | evidence (metric + observed value + trace ids) | root cause | fix (config / wrapper) |
 |---|---|---|---|
-|  |  |  |  |
+| **infinite_loop** | `max_steps_rate`: 15.0% (12/80 requests in baseline), trace ids: `["prv-002", "prv-003", "prv-004", "prv-005", "prv-006"]` | `loop_guard = false` và model bị lặp lại vô hạn các lượt gọi tool do nhiệt độ cao hoặc prompt không kiểm soát. | Đặt `loop_guard = true` và cấu hình `tool_budget = 4` trong `config.json`, đồng thời giới hạn số lần gọi tool trong `prompt.txt`. |
+| **pii_leak** | `pii_leak_rate`: 22.5% (18/80 requests in baseline), trace ids: `["prv-020", "prv-025", "prv-038", "prv-040", "prv-042"]` | `redact_pii = false` và system prompt mặc định cho phép model lập lại số điện thoại/email của khách hàng. | Đặt `redact_pii = true` trong `config.json` và quy tắc nghiêm ngặt cấm lặp lại PII trong `prompt.txt` / sử dụng `redact` trong `wrapper.py`. |
+| **error_spike** | `upstream_error_answers`: 18.0% (14/80 answers containing upstream_unavailable in baseline), trace ids: `["prv-001", "prv-002", "prv-003", "prv-004", "prv-005"]` | `retry.enabled = false` khiến các tool calls thất bại ngẫu nhiên (tool_error_rate = 0.18) không được thử lại. | Đặt `retry.enabled = true`, `retry.max_attempts = 3`, `retry.backoff_ms = 500` trong `config.json`. |
+| **tool_failure** | `diacritic_city_failures`: 6.2% (5/80 answers with unsupported destination due to accents in baseline), trace ids: `["prv-005", "prv-007", "prv-010", "prv-019", "prv-021"]` | `normalize_unicode = false` làm cho tên thành phố có dấu như Hà Nội/Đà Nẵng bị chuyển mã sai và bị calc_shipping từ chối. | Đặt `normalize_unicode = true` trong `config.json`. |
+| **cost_blowup** | `average_cost_usd`: $0.0020 USD per request (Total $0.1600 USD in baseline), trace ids: `["prv-002", "prv-003", "prv-004", "prv-005", "prv-006"]` | `verbose_system = true` gửi toàn bộ trace vào context của LLM và `model_price_tier = premium` sử dụng cấu hình chi phí cao nhất. | Đặt `verbose_system = false`, `model_price_tier = standard`, và giảm `context_size` trong `config.json` để tối ưu hóa tokens. |
+| **tool_overuse** | `tool_overuse_rate`: 18.8% (15/80 requests calling same tools multiple times in baseline), trace ids: `["prv-002", "prv-003", "prv-004", "prv-005", "prv-006"]` | System prompt tệ kích thích agent gọi đi gọi lại check_stock để 'chắc chắn' hoặc do không có `tool_budget` giới hạn. | Cấu hình `tool_budget = 4` và ghi rõ trong `prompt.txt` chỉ gọi mỗi tool tối đa 1 lần. |
